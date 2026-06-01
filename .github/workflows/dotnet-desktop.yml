@@ -1,99 +1,19 @@
-name: .NET Windows Forms - Build & Static Analysis
-
-on:
-  push:
-    branches: [ "main" ]
-  pull_request:
-    branches: [ "main" ]
-  workflow_dispatch:
-
-jobs:
-  build-and-analyze:
-    runs-on: windows-latest
-    
-    steps:
-    - name: Checkout code
-      uses: actions/checkout@v4
-      with:
-        fetch-depth: 0
-    
-    - name: Setup .NET Core
-      uses: actions/setup-dotnet@v4
-      with:
-        dotnet-version: 8.0.x
-    
-    - name: Setup MSBuild
-      uses: microsoft/setup-msbuild@v2
-    
-    # ========== ШАГ 1: Восстановление зависимостей ==========
-    - name: Restore NuGet packages
-      run: dotnet restore IDZ.sln
-    
-    # ========== ШАГ 2: Сборка проекта ==========
-    - name: Build Windows Forms app
-      run: dotnet build IDZ.csproj --configuration Release --no-restore
-    
-    # ========== ШАГ 3: СТАТИЧЕСКИЙ АНАЛИЗ КОДА ==========
-    - name: Static Code Analysis with Roslyn
-      run: |
-        Write-Host "========================================" -ForegroundColor Cyan
-        Write-Host "    STATIC CODE ANALYSIS REPORT" -ForegroundColor Cyan
-        Write-Host "========================================`n" -ForegroundColor Cyan
-        
-        # Запуск Roslyn анализаторов
-        dotnet build IDZ.csproj --configuration Release --no-restore `
-          /p:RunAnalyzers=true `
-          /p:AnalysisMode=AllEnabledByDefault `
-          /p:EnforceCodeStyleInBuild=true `
-          /p:WarningLevel=4 `
-          /p:TreatWarningsAsErrors=false
-      shell: pwsh
-    
-    # ========== ШАГ 4: Дополнительный анализ кода ==========
-    - name: Additional Code Quality Checks
-      run: |
-        Write-Host "`n========================================" -ForegroundColor Yellow
-        Write-Host "    ADDITIONAL CODE QUALITY CHECKS" -ForegroundColor Yellow
-        Write-Host "========================================`n" -ForegroundColor Yellow
-        
-        # Проверка на TODO и FIXME комментарии
-        Write-Host "[1] Checking for TODO/FIXME comments:" -ForegroundColor Magenta
-        Select-String -Path "*.cs" -Pattern "TODO|FIXME|HACK|BUG" -CaseSensitive:$false
-        if ($? -eq $false) { Write-Host "    No TODO/FIXME comments found`n" -ForegroundColor Green }
-        
-        # Проверка на неиспользуемые using директивы
-        Write-Host "`n[2] Checking for unused using directives:" -ForegroundColor Magenta
-        dotnet build IDZ.csproj --no-restore /p:AnalysisLevel=latest /p:ReportUnusedUsings=true 2>&1 | Select-String "CS8019"
-        
-        # Проверка на пустые catch блоки
-        Write-Host "`n[3] Checking for empty catch blocks:" -ForegroundColor Magenta
-        Select-String -Path "*.cs" -Pattern "catch\s*\(\s*\)\s*\{\s*\}" | ForEach-Object {
-          Write-Host "    Found empty catch in $($_.Filename):$($_.LineNumber)" -ForegroundColor Yellow
-        }
-        if ($? -eq $false) { Write-Host "    No empty catch blocks found`n" -ForegroundColor Green }
-        
-        # Проверка на длинные методы (более 50 строк)
-        Write-Host "`n[4] Checking for long methods (>50 lines):" -ForegroundColor Magenta
-        Get-ChildItem -Filter "*.cs" -Recurse | ForEach-Object {
-          $content = Get-Content $_.FullName
-          $lineCount = $content.Count
-          if ($lineCount -gt 50) {
-            Write-Host "    $($_.Name): $lineCount lines" -ForegroundColor Yellow
-          }
-        }
-        
-        Write-Host "`n========================================" -ForegroundColor Green
-        Write-Host "    STATIC ANALYSIS COMPLETED" -ForegroundColor Green
-        Write-Host "========================================" -ForegroundColor Green
-      shell: pwsh
-    
-    # ========== ШАГ 5: Сохранение результатов ==========
-    - name: Upload analysis report
-      uses: actions/upload-artifact@v4
-      with:
-        name: Static-Analysis-Report
-        path: |
-          *.cs
-          *.csproj
-          *.sln
-      if: always()
+types: pull_request:
+main
+  -
+    branches:
+      push: on:
+  Build
+    name: [открыто, синхронизировано, открыто повторно]
+задания:
+  sonarqube:
+    название: SonarQube
+    выполняется в: Windows-последние
+    шаги:
+      - использует: действия / проверка @34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        с:
+          глубина выборки: 0  # Мелкие клоны должны быть отключены для большей релевантности анализа
+      - название: SonarQube  Scan
+        использует: SonarSource/sonarqube-scan-action@7006c4492b2e0ee0f816d36501671557c97f5995 # v8.1.0
+        env:
+          SONAR_TOKEN: ${{ секреты.SONAR_TOKEN }}
