@@ -1,0 +1,41 @@
+name: "Semgrep SAST Security Gate"
+
+on:
+  push:
+    branches: [main, master, develop]
+  pull_request:
+    branches: [main, master, develop]
+
+jobs:
+  semgrep:
+    name: Semgrep SAST Scan
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+      security-events: write   # нужно для загрузки SARIF в Security tab
+
+    container:
+      image: semgrep/semgrep:latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run Semgrep (fail on ERROR / critical CWE findings)
+        run: |
+          semgrep ci \
+            --config auto \
+            --config p/cwe-top-25 \
+            --config p/owasp-top-ten \
+            --sarif --output semgrep-results.sarif \
+            --severity ERROR \
+            --error
+        env:
+          SEMGREP_APP_TOKEN: ${{ secrets.SEMGREP_APP_TOKEN }}   # опционально
+
+      - name: Upload SARIF to GitHub Security tab
+        if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: semgrep-results.sarif
