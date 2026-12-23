@@ -1,38 +1,64 @@
-name: "Semgrep SAST Security Gate"
+name: Semgrep SAST Security Gate
 
 on:
   push:
-    branches: [main, master, develop]
+    branches: [ main, master, develop ]
   pull_request:
-    branches: [main, master, develop]
+    branches: [ main, master, develop ]
+
+permissions:
+  contents: read
+  security-events: write
 
 jobs:
   semgrep:
     name: Semgrep SAST Scan
     runs-on: ubuntu-latest
 
-    permissions:
-      contents: read
-      security-events: write   # нужно для загрузки SARIF в Security tab
-
-    container:
-      image: semgrep/semgrep:latest
-
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Run Semgrep (fail on ERROR / critical CWE findings)
+      - name: Install Semgrep
         run: |
-          semgrep ci \
+          python -m pip install --upgrade pip
+          pip install semgrep
+
+      - name: Run Semgrep Scan (Security Gate)
+        run: |
+          semgrep scan \
             --config auto \
             --config p/cwe-top-25 \
             --config p/owasp-top-ten \
-            --sarif --output semgrep-results.sarif \
             --severity ERROR \
+            --sarif \
+            --output semgrep-results.sarif \
             --error
-        env:
-          SEMGREP_APP_TOKEN: ${{ secrets.SEMGREP_APP_TOKEN }}   # опционально
+
+      - name: Ensure SARIF exists
+        if: always()
+        run: |
+          if [ ! -f semgrep-results.sarif ]; then
+            echo "::warning::SARIF file was not created. Creating empty placeholder."
+            cat > semgrep-results.sarif << 'SARIF'
+          {
+            "version": "2.1.0",
+            "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+            "runs": [
+              {
+                "tool": {
+                  "driver": {
+                    "name": "Semgrep",
+                    "informationUri": "https://semgrep.dev",
+                    "rules": []
+                  }
+                },
+                "results": []
+              }
+            ]
+          }
+          SARIF
+          fi
 
       - name: Upload SARIF to GitHub Security tab
         if: always()
